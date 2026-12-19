@@ -1,0 +1,896 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nailed It! — illustration source</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #0d1418; overflow: hidden; }
+  canvas { display: block; width: 1024px; height: 1024px; }
+</style>
+</head>
+<body>
+<canvas id="art" width="1024" height="1024"></canvas>
+<script>
+// "Nailed It!" — an original illustration drawn entirely with Canvas 2D.
+// A tiny, earnest kitchen robot, dusted in flour, proudly presents a sourdough
+// loaf whose left half rose like a champion and whose right half gave up.
+// No external images, fonts, libraries or network requests. Deterministic.
+
+const canvas = document.getElementById('art');
+const ctx = canvas.getContext('2d');
+const W = 1024, H = 1024;
+const TAU = Math.PI * 2;
+
+// ---------- deterministic randomness ----------
+function makeRng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---------- small drawing helpers ----------
+function rr(c, x, y, w, h, r) {
+  const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+  c.beginPath();
+  c.moveTo(x + rad, y);
+  c.arcTo(x + w, y, x + w, y + h, rad);
+  c.arcTo(x + w, y + h, x, y + h, rad);
+  c.arcTo(x, y + h, x, y, rad);
+  c.arcTo(x, y, x + w, y, rad);
+  c.closePath();
+}
+function ell(c, x, y, rx, ry, rot) {
+  c.beginPath();
+  c.ellipse(x, y, rx, ry, rot || 0, 0, TAU);
+}
+function lin(c, x0, y0, x1, y1, stops) {
+  const g = c.createLinearGradient(x0, y0, x1, y1);
+  for (const [o, col] of stops) g.addColorStop(o, col);
+  return g;
+}
+function rad(c, x0, y0, r0, x1, y1, r1, stops) {
+  const g = c.createRadialGradient(x0, y0, r0, x1, y1, r1);
+  for (const [o, col] of stops) g.addColorStop(o, col);
+  return g;
+}
+// soft radial blob (fades to transparent)
+function blob(c, x, y, r, rgb, a, sy) {
+  c.save();
+  c.translate(x, y);
+  if (sy) c.scale(1, sy);
+  c.fillStyle = rad(c, 0, 0, 0, 0, 0, r, [[0, `rgba(${rgb},${a})`], [0.55, `rgba(${rgb},${a * 0.45})`], [1, `rgba(${rgb},0)`]]);
+  c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill();
+  c.restore();
+}
+function star4(c, x, y, r, col, rot) {
+  c.save();
+  c.translate(x, y); c.rotate(rot || 0);
+  c.fillStyle = col;
+  c.beginPath();
+  c.moveTo(0, -r);
+  c.quadraticCurveTo(r * 0.16, -r * 0.16, r, 0);
+  c.quadraticCurveTo(r * 0.16, r * 0.16, 0, r);
+  c.quadraticCurveTo(-r * 0.16, r * 0.16, -r, 0);
+  c.quadraticCurveTo(-r * 0.16, -r * 0.16, 0, -r);
+  c.fill();
+  c.restore();
+}
+
+// =====================================================================
+// 1. BACKGROUND — warm bakery at dawn, painted on an offscreen layer
+//    and softened for a shallow depth-of-field look.
+// =====================================================================
+const bg = document.createElement('canvas');
+bg.width = W; bg.height = H;
+const b = bg.getContext('2d');
+
+// wall
+b.fillStyle = lin(b, 0, 0, 0, H, [[0, '#13242b'], [0.45, '#203231'], [0.72, '#3a2c22'], [1, '#2a1a12']]);
+b.fillRect(0, 0, W, H);
+
+// subtle plaster mottling
+const rb = makeRng(7331);
+for (let i = 0; i < 90; i++) {
+  const x = rb() * W, y = rb() * 760, r = 40 + rb() * 120;
+  blob(b, x, y, r, rb() > 0.5 ? '90,130,120' : '30,20,14', 0.05 + rb() * 0.05);
+}
+
+// --- window, upper left: golden morning light ---
+b.save();
+b.fillStyle = '#2c1a10';
+rr(b, 22, 30, 316, 348, 16); b.fill();
+// glass
+const wg = lin(b, 40, 50, 300, 360, [[0, '#fff4cf'], [0.4, '#ffd58a'], [0.75, '#ffab57'], [1, '#e9783a']]);
+b.fillStyle = wg;
+rr(b, 44, 52, 272, 304, 8); b.fill();
+// soft hills outside
+b.fillStyle = 'rgba(150,84,44,0.55)';
+b.beginPath(); b.moveTo(44, 300); b.quadraticCurveTo(120, 250, 190, 292); b.quadraticCurveTo(250, 268, 316, 310); b.lineTo(316, 356); b.lineTo(44, 356); b.closePath(); b.fill();
+// sun bloom
+blob(b, 120, 130, 110, '255,250,220', 0.9);
+b.fillStyle = 'rgba(255,252,235,0.95)';
+b.beginPath(); b.arc(120, 130, 34, 0, TAU); b.fill();
+// mullions
+b.fillStyle = '#3a2414';
+b.fillRect(174, 52, 12, 304);
+b.fillRect(44, 196, 272, 12);
+// frame highlight
+b.strokeStyle = 'rgba(255,214,150,0.35)'; b.lineWidth = 4;
+rr(b, 44, 52, 272, 304, 8); b.stroke();
+b.restore();
+
+// window halo on the wall
+blob(b, 180, 200, 330, '255,190,110', 0.22);
+
+// --- oven, right side: glowing arched mouth ---
+b.save();
+// brick surround
+b.fillStyle = '#2b1a12';
+rr(b, 700, 300, 340, 430, 26); b.fill();
+// arch mouth
+b.beginPath();
+b.moveTo(742, 660);
+b.lineTo(742, 470);
+b.quadraticCurveTo(742, 352, 866, 352);
+b.quadraticCurveTo(992, 352, 992, 470);
+b.lineTo(992, 660);
+b.closePath();
+b.fillStyle = rad(b, 866, 560, 10, 866, 520, 230, [[0, '#fff0b8'], [0.28, '#ffbe62'], [0.55, '#ff7d2e'], [0.8, '#8f3410'], [1, '#2c1209']]);
+b.fill();
+// a couple of logs silhouettes inside
+b.fillStyle = 'rgba(60,22,8,0.55)';
+rr(b, 770, 610, 190, 26, 12); b.fill();
+rr(b, 800, 585, 140, 24, 12); b.fill();
+// brick hints
+b.strokeStyle = 'rgba(255,170,100,0.16)'; b.lineWidth = 3;
+for (let i = 0; i < 5; i++) { b.beginPath(); b.moveTo(716, 420 + i * 54); b.lineTo(742, 420 + i * 54); b.stroke(); b.beginPath(); b.moveTo(992, 420 + i * 54); b.lineTo(1014, 420 + i * 54); b.stroke(); }
+b.restore();
+blob(b, 866, 520, 330, '255,140,60', 0.32);
+
+// --- hanging copper pans, top right ---
+b.save();
+b.strokeStyle = 'rgba(40,26,18,0.9)'; b.lineWidth = 8;
+b.beginPath(); b.moveTo(700, 96); b.lineTo(1010, 96); b.stroke();
+const pans = [[770, 150, 46], [872, 142, 58], [968, 150, 40]];
+for (const [px, py, pr] of pans) {
+  b.strokeStyle = '#2a1a12'; b.lineWidth = 6;
+  b.beginPath(); b.moveTo(px, 96); b.lineTo(px, py - pr); b.stroke();
+  b.fillStyle = rad(b, px - pr * 0.3, py - pr * 0.3, 4, px, py, pr * 1.1, [[0, '#d9925a'], [0.6, '#8f4a24'], [1, '#3f1e0f']]);
+  b.beginPath(); b.arc(px, py, pr, 0, TAU); b.fill();
+  b.fillStyle = 'rgba(60,30,14,0.8)';
+  b.beginPath(); b.arc(px, py, pr * 0.62, 0, TAU); b.fill();
+}
+b.restore();
+
+// --- shelf with jars, upper middle-left ---
+b.save();
+b.fillStyle = '#2a1a10';
+rr(b, 350, 262, 330, 18, 6); b.fill();
+const jars = [[392, 208, 26, 44, '#c98a3f'], [448, 216, 22, 36, '#9b6a3c'], [500, 196, 28, 56, '#d9a05a'], [562, 212, 24, 40, '#b77b45']];
+for (const [jx, jy, jw, jh, jc] of jars) {
+  b.fillStyle = jc;
+  rr(b, jx - jw / 2, jy, jw, jh, 8); b.fill();
+  b.fillStyle = 'rgba(255,235,200,0.35)';
+  rr(b, jx - jw / 2 + 4, jy + 4, 6, jh - 10, 3); b.fill();
+  b.fillStyle = '#3a2414';
+  rr(b, jx - jw / 2 - 2, jy - 8, jw + 4, 10, 4); b.fill();
+}
+b.restore();
+
+// --- warm haze at counter level ---
+b.fillStyle = lin(b, 0, 620, 0, 800, [[0, 'rgba(255,170,90,0)'], [1, 'rgba(255,160,80,0.18)']]);
+b.fillRect(0, 620, W, 180);
+
+// composite the blurred background onto the main canvas
+ctx.save();
+ctx.filter = 'blur(7px)';
+ctx.drawImage(bg, 0, 0);
+ctx.restore();
+
+// =====================================================================
+// 2. COUNTER — warm wooden worktop in focus
+// =====================================================================
+ctx.save();
+// surface
+ctx.fillStyle = lin(ctx, 0, 760, 0, 1024, [[0, '#b9773f'], [0.25, '#9a5d2c'], [0.7, '#6f3f1d'], [1, '#4a2711']]);
+ctx.fillRect(0, 760, W, 264);
+// light pool from window on the left side of the counter
+blob(ctx, 200, 880, 420, '255,190,120', 0.28, 0.42);
+blob(ctx, 760, 900, 300, '255,150,80', 0.14, 0.4);
+// far edge highlight
+ctx.fillStyle = lin(ctx, 0, 754, 0, 772, [[0, 'rgba(255,214,150,0)'], [0.5, 'rgba(255,222,168,0.55)'], [1, 'rgba(90,45,18,0.4)']]);
+ctx.fillRect(0, 754, W, 18);
+// wood grain
+const rg = makeRng(4242);
+ctx.lineWidth = 2;
+for (let i = 0; i < 46; i++) {
+  const y = 780 + rg() * 240;
+  const x0 = rg() * 500 - 100;
+  const len = 300 + rg() * 620;
+  ctx.strokeStyle = rg() > 0.5 ? `rgba(50,24,8,${0.06 + rg() * 0.12})` : `rgba(255,190,120,${0.04 + rg() * 0.07})`;
+  ctx.beginPath();
+  ctx.moveTo(x0, y);
+  ctx.bezierCurveTo(x0 + len * 0.3, y + (rg() - 0.5) * 14, x0 + len * 0.6, y + (rg() - 0.5) * 14, x0 + len, y + (rg() - 0.5) * 8);
+  ctx.stroke();
+}
+ctx.restore();
+
+// =====================================================================
+// 3. COUNTER PROPS — big mixing bowl (left), rolling pin (right)
+// =====================================================================
+// --- mixing bowl, lower left ---
+ctx.save();
+// shadow
+blob(ctx, 150, 952, 200, '20,8,2', 0.6, 0.16);
+// bowl body
+ctx.beginPath();
+ctx.moveTo(8, 792);
+ctx.bezierCurveTo(16, 900, 66, 962, 150, 962);
+ctx.bezierCurveTo(234, 962, 284, 900, 292, 792);
+ctx.closePath();
+ctx.fillStyle = lin(ctx, 0, 790, 0, 962, [[0, '#fff6e2'], [0.35, '#f3dcb4'], [0.75, '#cfa56e'], [1, '#8f6238']]);
+ctx.fill();
+// blue band
+ctx.save();
+ctx.beginPath();
+ctx.moveTo(8, 792); ctx.bezierCurveTo(16, 900, 66, 962, 150, 962); ctx.bezierCurveTo(234, 962, 284, 900, 292, 792); ctx.closePath();
+ctx.clip();
+ctx.fillStyle = lin(ctx, 0, 850, 0, 890, [[0, 'rgba(46,120,130,0.0)'], [0.2, 'rgba(46,120,130,0.75)'], [0.8, 'rgba(46,120,130,0.75)'], [1, 'rgba(46,120,130,0)']]);
+ctx.fillRect(0, 846, 310, 46);
+ctx.fillStyle = 'rgba(255,255,255,0.22)';
+rr(ctx, 46, 820, 20, 96, 10); ctx.fill();
+ctx.restore();
+// rim
+ell(ctx, 150, 792, 142, 34, 0);
+ctx.fillStyle = lin(ctx, 0, 758, 0, 826, [[0, '#fffdf4'], [0.5, '#f6e7c8'], [1, '#c9a471']]);
+ctx.fill();
+ell(ctx, 150, 792, 142, 34, 0);
+ctx.strokeStyle = 'rgba(110,70,30,0.55)'; ctx.lineWidth = 3; ctx.stroke();
+// inside of the bowl: flour + dough
+ell(ctx, 150, 793, 122, 26, 0);
+ctx.fillStyle = lin(ctx, 0, 770, 0, 820, [[0, '#4a2e18'], [1, '#7a5230']]);
+ctx.fill();
+// dough mound
+ctx.save();
+ell(ctx, 150, 793, 122, 26, 0); ctx.clip();
+ell(ctx, 150, 792, 86, 30, 0);
+ctx.fillStyle = rad(ctx, 126, 780, 4, 150, 795, 96, [[0, '#fffaf0'], [0.6, '#f1ddbd'], [1, '#c9a878']]);
+ctx.fill();
+// flour dusting on dough
+const rd = makeRng(991);
+for (let i = 0; i < 60; i++) {
+  const a = rd() * TAU, r = rd() * 78;
+  ctx.fillStyle = `rgba(255,255,255,${0.25 + rd() * 0.5})`;
+  ctx.beginPath(); ctx.arc(150 + Math.cos(a) * r, 790 + Math.sin(a) * r * 0.3, 0.8 + rd() * 1.6, 0, TAU); ctx.fill();
+}
+ctx.restore();
+// wooden spoon leaning out to the left
+ctx.save();
+ctx.translate(120, 778); ctx.rotate(-0.42);
+ctx.strokeStyle = '#5d3616'; ctx.lineWidth = 20; ctx.lineCap = 'round';
+ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-96, -186); ctx.stroke();
+ctx.strokeStyle = '#b77a3e'; ctx.lineWidth = 14;
+ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-96, -186); ctx.stroke();
+ctx.strokeStyle = 'rgba(255,220,160,0.45)'; ctx.lineWidth = 4;
+ctx.beginPath(); ctx.moveTo(-6, -6); ctx.lineTo(-98, -184); ctx.stroke();
+// spoon head
+ell(ctx, -106, -206, 30, 44, -0.42);
+ctx.fillStyle = lin(ctx, -136, -250, -80, -160, [[0, '#e2b06c'], [0.5, '#b57a3c'], [1, '#7a4a1e']]);
+ctx.fill();
+ctx.strokeStyle = '#5d3616'; ctx.lineWidth = 4; ctx.stroke();
+ctx.restore();
+// flour smear on the rim
+blob(ctx, 232, 780, 34, '255,255,250', 0.5, 0.5);
+ctx.restore();
+
+// --- rolling pin, lower right ---
+ctx.save();
+blob(ctx, 890, 938, 170, '20,8,2', 0.55, 0.16);
+ctx.translate(892, 902); ctx.rotate(-0.16);
+// handles
+for (const hx of [-138, 138]) {
+  rr(ctx, hx - 26, -11, 52, 22, 10);
+  ctx.fillStyle = lin(ctx, 0, -12, 0, 12, [[0, '#e0b27a'], [0.5, '#a86c35'], [1, '#6a3d17']]);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(70,38,12,0.8)'; ctx.lineWidth = 3; ctx.stroke();
+}
+// barrel
+rr(ctx, -114, -28, 228, 56, 22);
+ctx.fillStyle = lin(ctx, 0, -28, 0, 28, [[0, '#f4cd96'], [0.28, '#d79d5b'], [0.7, '#9a5f2b'], [1, '#5f3512']]);
+ctx.fill();
+ctx.strokeStyle = 'rgba(70,38,12,0.85)'; ctx.lineWidth = 3; ctx.stroke();
+// highlight streak
+ctx.fillStyle = 'rgba(255,240,205,0.5)';
+rr(ctx, -96, -18, 180, 7, 4); ctx.fill();
+// flour dust on the pin
+for (const [fx, fy, fr] of [[-50, -4, 26], [10, 6, 18], [58, -6, 22]]) blob(ctx, fx, fy, fr, '255,255,250', 0.5, 0.5);
+ctx.restore();
+
+// flour spill on the counter (right of robot)
+ctx.save();
+ctx.fillStyle = rad(ctx, 742, 934, 2, 742, 940, 86, [[0, 'rgba(255,252,244,0.95)'], [0.55, 'rgba(250,240,222,0.75)'], [1, 'rgba(250,240,222,0)']]);
+ell(ctx, 744, 940, 90, 26, 0); ctx.fill();
+const rs = makeRng(555);
+for (let i = 0; i < 46; i++) {
+  const a = rs() * TAU, r = 40 + rs() * 80;
+  ctx.fillStyle = `rgba(255,252,245,${0.4 + rs() * 0.5})`;
+  ctx.beginPath(); ctx.arc(744 + Math.cos(a) * r, 938 + Math.sin(a) * r * 0.24, 0.7 + rs() * 1.8, 0, TAU); ctx.fill();
+}
+ctx.restore();
+
+// =====================================================================
+// 4. ROBOT — tiny, earnest, flour-dusted, bursting with pride
+// =====================================================================
+const HX = 468, HY = 590;   // head centre
+
+// soft contact shadow on the counter
+ctx.save();
+blob(ctx, 468, 902, 190, '18,7,2', 0.72, 0.14);
+ctx.restore();
+
+// ---------- legs and boots ----------
+function leg(x) {
+  // stubby leg
+  rr(ctx, x - 16, 836, 32, 46, 12);
+  ctx.fillStyle = lin(ctx, x - 16, 0, x + 16, 0, [[0, '#2b8f93'], [0.5, '#66cfc0'], [1, '#1c6c75']]);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(9,52,60,0.85)'; ctx.lineWidth = 4; ctx.stroke();
+  // brass cuff
+  rr(ctx, x - 20, 852, 40, 13, 6);
+  ctx.fillStyle = lin(ctx, 0, 852, 0, 865, [[0, '#ffe08a'], [0.5, '#d9a441'], [1, '#8a5a17']]);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(70,42,8,0.8)'; ctx.lineWidth = 3; ctx.stroke();
+  // boot
+  ctx.beginPath();
+  ctx.moveTo(x - 34, 890);
+  ctx.bezierCurveTo(x - 40, 872, x - 22, 864, x, 864);
+  ctx.bezierCurveTo(x + 26, 864, x + 40, 874, x + 36, 892);
+  ctx.bezierCurveTo(x + 30, 902, x - 26, 902, x - 34, 890);
+  ctx.closePath();
+  ctx.fillStyle = lin(ctx, x - 34, 864, x + 34, 900, [[0, '#8fe8d8'], [0.45, '#3fae9f'], [1, '#165f6b']]);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(9,52,60,0.9)'; ctx.lineWidth = 4; ctx.stroke();
+  // brass toe cap shine
+  ell(ctx, x - 12, 878, 13, 6, -0.25);
+  ctx.fillStyle = 'rgba(255,236,180,0.5)'; ctx.fill();
+}
+leg(432);
+leg(506);
+
+// ---------- arms (behind the loaf) ----------
+// draw as thick tapered tubes with brass rings
+function arm(points, rings) {
+  // outline pass
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(8,50,58,0.95)'; ctx.lineWidth = 38;
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  ctx.bezierCurveTo(points[1][0], points[1][1], points[2][0], points[2][1], points[3][0], points[3][1]);
+  ctx.stroke();
+  // main teal pass
+  ctx.strokeStyle = lin(ctx, points[0][0], points[0][1], points[3][0], points[3][1], [[0, '#2a9296'], [0.45, '#5cc9ba'], [1, '#8be6d6']]);
+  ctx.lineWidth = 30;
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  ctx.bezierCurveTo(points[1][0], points[1][1], points[2][0], points[2][1], points[3][0], points[3][1]);
+  ctx.stroke();
+  // inner highlight pass
+  ctx.strokeStyle = 'rgba(220,255,246,0.4)'; ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.moveTo(points[0][0] - 6, points[0][1]);
+  ctx.bezierCurveTo(points[1][0] - 6, points[1][1], points[2][0] - 6, points[2][1], points[3][0] - 4, points[3][1] + 4);
+  ctx.stroke();
+  // brass rings at bezier parameter t
+  for (const t of rings) {
+    const mt = 1 - t;
+    const x = mt * mt * mt * points[0][0] + 3 * mt * mt * t * points[1][0] + 3 * mt * t * t * points[2][0] + t * t * t * points[3][0];
+    const y = mt * mt * mt * points[0][1] + 3 * mt * mt * t * points[1][1] + 3 * mt * t * t * points[2][1] + t * t * t * points[3][1];
+    const dx = 3 * mt * mt * (points[1][0] - points[0][0]) + 6 * mt * t * (points[2][0] - points[1][0]) + 3 * t * t * (points[3][0] - points[2][0]);
+    const dy = 3 * mt * mt * (points[1][1] - points[0][1]) + 6 * mt * t * (points[2][1] - points[1][1]) + 3 * t * t * (points[3][1] - points[2][1]);
+    const ang = Math.atan2(dy, dx);
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(ang);
+    rr(ctx, -9, -19, 18, 38, 8);
+    ctx.fillStyle = lin(ctx, 0, -19, 0, 19, [[0, '#ffe9a6'], [0.45, '#e0ab4c'], [1, '#8a5a17']]);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(70,42,8,0.85)'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+// left arm: shoulder (402,742) sweeping out-left then up to the hand under the loaf's left end
+const armL = [[404, 742], [292, 716], [236, 520], [300, 372]];
+// right arm: shoulder (534,742) sweeping out-right then up to the hand under the loaf's sagging right end
+const armR = [[532, 742], [648, 726], [740, 560], [718, 386]];
+arm(armL, [0.3, 0.62]);
+arm(armR, [0.28, 0.6]);
+
+// ---------- body ----------
+ctx.save();
+rr(ctx, 386, 696, 164, 156, 62);
+ctx.fillStyle = rad(ctx, 420, 730, 10, 468, 800, 160, [[0, '#9deede'], [0.4, '#57c4b4'], [0.78, '#248a8c'], [1, '#11525f']]);
+ctx.fill();
+ctx.strokeStyle = 'rgba(8,50,58,0.95)'; ctx.lineWidth = 5; ctx.stroke();
+// belly shine
+ctx.fillStyle = 'rgba(235,255,248,0.28)';
+rr(ctx, 404, 714, 30, 96, 15); ctx.fill();
+// neck collar
+rr(ctx, 424, 690, 88, 22, 11);
+ctx.fillStyle = lin(ctx, 0, 690, 0, 712, [[0, '#ffe9a6'], [0.5, '#d9a441'], [1, '#8a5a17']]);
+ctx.fill();
+ctx.strokeStyle = 'rgba(70,42,8,0.85)'; ctx.lineWidth = 3.5; ctx.stroke();
+// apron straps
+ctx.strokeStyle = '#f7e8cd'; ctx.lineWidth = 11; ctx.lineCap = 'round';
+ctx.beginPath(); ctx.moveTo(416, 744); ctx.lineTo(404, 714); ctx.stroke();
+ctx.beginPath(); ctx.moveTo(520, 744); ctx.lineTo(532, 714); ctx.stroke();
+ctx.strokeStyle = 'rgba(120,80,40,0.45)'; ctx.lineWidth = 3;
+ctx.beginPath(); ctx.moveTo(412, 744); ctx.lineTo(400, 714); ctx.stroke();
+ctx.beginPath(); ctx.moveTo(516, 744); ctx.lineTo(528, 714); ctx.stroke();
+// apron bib
+rr(ctx, 412, 734, 112, 122, 18);
+ctx.fillStyle = lin(ctx, 412, 734, 524, 856, [[0, '#fffaf0'], [0.55, '#f6e6c9'], [1, '#d8bd92']]);
+ctx.fill();
+ctx.strokeStyle = 'rgba(120,80,40,0.6)'; ctx.lineWidth = 3.5; ctx.stroke();
+// apron pocket line
+ctx.strokeStyle = 'rgba(150,105,60,0.45)'; ctx.lineWidth = 3;
+ctx.beginPath(); ctx.moveTo(430, 812); ctx.quadraticCurveTo(468, 826, 506, 812); ctx.stroke();
+// embroidered heart
+ctx.save();
+ctx.translate(468, 782); ctx.scale(1.15, 1.15);
+ctx.beginPath();
+ctx.moveTo(0, 10);
+ctx.bezierCurveTo(-18, -4, -12, -16, 0, -7);
+ctx.bezierCurveTo(12, -16, 18, -4, 0, 10);
+ctx.closePath();
+ctx.fillStyle = lin(ctx, -12, -12, 12, 12, [[0, '#ff9d8d'], [1, '#d94b4b']]);
+ctx.fill();
+ctx.strokeStyle = 'rgba(130,36,40,0.7)'; ctx.lineWidth = 2.5; ctx.stroke();
+ctx.restore();
+// floury handprint on the apron
+ctx.save();
+ctx.globalAlpha = 0.55;
+ctx.fillStyle = '#ffffff';
+ell(ctx, 440, 806, 12, 10, -0.3); ctx.fill();
+for (const [fx, fy, fr, fa] of [[428, 790, 5, -0.5], [436, 785, 5, -0.25], [445, 785, 5, 0], [453, 789, 5, 0.3]]) {
+  ell(ctx, fx, fy, fr, fr * 1.9, fa); ctx.fill();
+}
+ctx.restore();
+// apron waist string
+ctx.strokeStyle = 'rgba(246,230,201,0.9)'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+ctx.beginPath(); ctx.moveTo(408, 748); ctx.quadraticCurveTo(390, 760, 392, 790); ctx.stroke();
+ctx.beginPath(); ctx.moveTo(528, 748); ctx.quadraticCurveTo(548, 760, 544, 792); ctx.stroke();
+// brass rivets on the sides
+for (const [rx, ry] of [[396, 770], [540, 770]]) {
+  ell(ctx, rx, ry, 9, 9, 0);
+  ctx.fillStyle = rad(ctx, rx - 3, ry - 3, 1, rx, ry, 10, [[0, '#fff0b8'], [0.5, '#d9a441'], [1, '#7a4c12']]);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(70,42,8,0.8)'; ctx.lineWidth = 2.5; ctx.stroke();
+}
+ctx.restore();
+
+// ---------- ears (brass knobs) ----------
+function ear(x, y, r) {
+  ell(ctx, x, y, r, r, 0);
+  ctx.fillStyle = rad(ctx, x - r * 0.35, y - r * 0.35, 2, x, y, r * 1.15, [[0, '#fff0b8'], [0.45, '#e0ab4c'], [0.85, '#a06a22'], [1, '#6a3f10']]);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(60,34,6,0.9)'; ctx.lineWidth = 4; ctx.stroke();
+  ell(ctx, x, y, r * 0.5, r * 0.5, 0);
+  ctx.fillStyle = 'rgba(90,52,14,0.55)'; ctx.fill();
+  ell(ctx, x - r * 0.16, y - r * 0.2, r * 0.16, r * 0.12, -0.5);
+  ctx.fillStyle = 'rgba(255,246,210,0.8)'; ctx.fill();
+}
+ear(340, 600, 28);
+ear(596, 600, 28);
+
+// ---------- head ----------
+ctx.save();
+rr(ctx, 342, 468, 252, 244, 78);
+ctx.fillStyle = rad(ctx, 402, 512, 12, 468, 600, 250, [[0, '#a6f2e2'], [0.3, '#5fcabb'], [0.62, '#2a9596'], [0.88, '#166a76'], [1, '#0d4b5c']]);
+ctx.fill();
+ctx.strokeStyle = 'rgba(7,46,56,0.95)'; ctx.lineWidth = 6; ctx.stroke();
+// head shine (upper left)
+ctx.save();
+rr(ctx, 342, 468, 252, 244, 78); ctx.clip();
+blob(ctx, 398, 505, 92, '240,255,250', 0.42, 0.6);
+// soft cool rim light on the right edge
+ctx.strokeStyle = 'rgba(160,235,255,0.35)'; ctx.lineWidth = 10;
+rr(ctx, 350, 476, 252, 244, 78); ctx.stroke();
+ctx.restore();
+// face plate
+rr(ctx, 366, 502, 204, 180, 58);
+ctx.fillStyle = lin(ctx, 366, 502, 570, 682, [[0, '#fffdf6'], [0.55, '#fbf1dc'], [1, '#ecd6b2']]);
+ctx.fill();
+ctx.strokeStyle = 'rgba(120,82,44,0.55)'; ctx.lineWidth = 4; ctx.stroke();
+ctx.restore();
+
+// ---------- face ----------
+// blush
+blob(ctx, 392, 640, 30, '255,130,120', 0.55, 0.55);
+blob(ctx, 544, 640, 30, '255,130,120', 0.55, 0.55);
+// eyebrows
+ctx.save();
+ctx.strokeStyle = '#1c5c66'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+ctx.beginPath(); ctx.moveTo(398, 548); ctx.quadraticCurveTo(422, 534, 448, 544); ctx.stroke();
+ctx.beginPath(); ctx.moveTo(488, 544); ctx.quadraticCurveTo(514, 534, 538, 548); ctx.stroke();
+ctx.restore();
+// eyes
+function eye(ex, ey) {
+  // socket shadow
+  ell(ctx, ex, ey + 2, 40, 43, 0);
+  ctx.fillStyle = 'rgba(120,80,40,0.18)'; ctx.fill();
+  // sclera
+  ell(ctx, ex, ey, 36, 40, 0);
+  ctx.fillStyle = rad(ctx, ex - 8, ey - 12, 2, ex, ey, 44, [[0, '#ffffff'], [0.7, '#fdf6e8'], [1, '#e7d3b4']]);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(70,40,18,0.9)'; ctx.lineWidth = 5; ctx.stroke();
+  // iris
+  const ix = ex + 1, iy = ey - 4;
+  ell(ctx, ix, iy, 25, 28, 0);
+  ctx.fillStyle = rad(ctx, ix - 6, iy - 8, 2, ix, iy, 30, [[0, '#ffe08a'], [0.45, '#f0a53a'], [0.8, '#a45a16'], [1, '#5a2c08']]);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(60,30,8,0.85)'; ctx.lineWidth = 3; ctx.stroke();
+  // pupil
+  ell(ctx, ix, iy - 2, 12.5, 14, 0);
+  ctx.fillStyle = '#1d1208'; ctx.fill();
+  // catchlights
+  ell(ctx, ix - 9, iy - 10, 8.5, 8.5, 0); ctx.fillStyle = 'rgba(255,255,255,0.96)'; ctx.fill();
+  ell(ctx, ix + 9, iy + 8, 4.2, 4.2, 0); ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fill();
+  ell(ctx, ix + 12, iy - 12, 2.2, 2.2, 0); ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fill();
+}
+eye(426, 598);
+eye(510, 598);
+// mouth: a delighted open smile
+ctx.save();
+ctx.beginPath();
+ctx.moveTo(438, 646);
+ctx.quadraticCurveTo(468, 654, 498, 646);
+ctx.quadraticCurveTo(494, 684, 468, 684);
+ctx.quadraticCurveTo(442, 684, 438, 646);
+ctx.closePath();
+ctx.fillStyle = lin(ctx, 0, 646, 0, 684, [[0, '#4a1618'], [1, '#7a2428']]);
+ctx.fill();
+ctx.strokeStyle = 'rgba(70,24,16,0.9)'; ctx.lineWidth = 4; ctx.stroke();
+// tongue
+ctx.save();
+ctx.beginPath();
+ctx.moveTo(438, 646); ctx.quadraticCurveTo(468, 654, 498, 646); ctx.quadraticCurveTo(494, 684, 468, 684); ctx.quadraticCurveTo(442, 684, 438, 646); ctx.closePath(); ctx.clip();
+ell(ctx, 468, 682, 20, 13, 0);
+ctx.fillStyle = lin(ctx, 0, 668, 0, 694, [[0, '#ff9a9a'], [1, '#e0606a']]); ctx.fill();
+ctx.restore();
+// tiny tooth
+rr(ctx, 458, 648, 20, 9, 4);
+ctx.fillStyle = '#fffaf0'; ctx.fill();
+ctx.restore();
+
+// ---------- flour handprint on forehead / cheek ----------
+ctx.save();
+ctx.fillStyle = '#ffffff';
+// a floury little handprint on the forehead
+ctx.globalAlpha = 0.82;
+ell(ctx, 524, 540, 19, 15, -0.2); ctx.fill();
+ctx.globalAlpha = 0.8;
+for (const [fx, fy, fr, fa] of [[504, 520, 5.5, -0.55], [514, 513, 5.8, -0.28], [525, 512, 5.8, 0], [535, 517, 5.5, 0.3]]) {
+  ell(ctx, fx, fy, fr, fr * 2.1, fa); ctx.fill();
+}
+// a flour smudge on the left cheek and chin
+blob(ctx, 396, 624, 26, '255,255,255', 0.42, 0.6);
+blob(ctx, 470, 690, 20, '255,255,255', 0.3, 0.5);
+ctx.globalAlpha = 0.7;
+// small flour dusting specks on the face
+const rf = makeRng(818);
+for (let i = 0; i < 26; i++) {
+  const x = 380 + rf() * 176, y = 512 + rf() * 150;
+  ctx.fillStyle = `rgba(255,255,255,${0.3 + rf() * 0.55})`;
+  ctx.beginPath(); ctx.arc(x, y, 0.7 + rf() * 1.5, 0, TAU); ctx.fill();
+}
+ctx.restore();
+
+// ---------- antenna (right side, peeking out below the loaf) ----------
+ctx.save();
+ctx.strokeStyle = '#6a4212'; ctx.lineWidth = 10; ctx.lineCap = 'round';
+ctx.beginPath(); ctx.moveTo(566, 486); ctx.quadraticCurveTo(602, 470, 628, 456); ctx.stroke();
+ctx.strokeStyle = lin(ctx, 566, 486, 630, 454, [[0, '#d9a441'], [1, '#ffe9a6']]); ctx.lineWidth = 6;
+ctx.beginPath(); ctx.moveTo(566, 486); ctx.quadraticCurveTo(602, 470, 628, 456); ctx.stroke();
+// glow + bulb
+blob(ctx, 634, 452, 46, '255,190,90', 0.6);
+ell(ctx, 634, 452, 15, 15, 0);
+ctx.fillStyle = rad(ctx, 629, 447, 1, 634, 452, 16, [[0, '#fffbe0'], [0.4, '#ffd36a'], [0.8, '#ff9a2e'], [1, '#d95a10']]);
+ctx.fill();
+ctx.strokeStyle = 'rgba(120,60,10,0.8)'; ctx.lineWidth = 3; ctx.stroke();
+ell(ctx, 629, 447, 4.5, 4.5, 0); ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
+ctx.restore();
+
+// ---------- chef's toque ----------
+ctx.save();
+ctx.translate(470, 486); ctx.rotate(-0.09); ctx.translate(-470, -486);
+// band
+rr(ctx, 418, 462, 108, 34, 12);
+ctx.fillStyle = lin(ctx, 0, 462, 0, 496, [[0, '#ffffff'], [0.55, '#f8efe0'], [1, '#d9c9ac']]);
+ctx.fill();
+ctx.strokeStyle = 'rgba(120,90,55,0.6)'; ctx.lineWidth = 4; ctx.stroke();
+// puffs
+const puffs = [[430, 446, 36], [470, 428, 44], [512, 444, 36], [448, 462, 30], [492, 460, 30]];
+for (const [px, py, pr] of puffs) {
+  ell(ctx, px, py, pr, pr * 0.94, 0);
+  ctx.fillStyle = rad(ctx, px - pr * 0.3, py - pr * 0.35, 2, px, py, pr * 1.1, [[0, '#ffffff'], [0.6, '#fbf5ea'], [1, '#e2d5bd']]);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(130,100,65,0.45)'; ctx.lineWidth = 3.5; ctx.stroke();
+}
+// soft inner folds
+ctx.strokeStyle = 'rgba(160,130,95,0.4)'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+ctx.beginPath(); ctx.moveTo(452, 446); ctx.quadraticCurveTo(470, 438, 488, 446); ctx.stroke();
+ctx.beginPath(); ctx.moveTo(500, 452); ctx.quadraticCurveTo(510, 446, 520, 452); ctx.stroke();
+// flour dusting on the hat
+blob(ctx, 486, 428, 26, '255,255,255', 0.75, 0.6);
+const rh = makeRng(313);
+for (let i = 0; i < 24; i++) {
+  ctx.fillStyle = `rgba(255,255,255,${0.4 + rh() * 0.5})`;
+  ctx.beginPath(); ctx.arc(424 + rh() * 104, 420 + rh() * 60, 0.8 + rh() * 1.6, 0, TAU); ctx.fill();
+}
+ctx.restore();
+
+// =====================================================================
+// 5. THE LOAF — half champion, half surrender
+// =====================================================================
+// path builder for the lopsided boule silhouette
+function loafPath(c) {
+  c.beginPath();
+  c.moveTo(292, 384);
+  // tall left dome
+  c.bezierCurveTo(262, 322, 276, 190, 372, 148);
+  c.bezierCurveTo(420, 126, 482, 136, 520, 180);
+  // saddle then the collapse
+  c.bezierCurveTo(548, 212, 560, 270, 604, 302);
+  c.bezierCurveTo(650, 334, 710, 322, 756, 350);
+  // sagging right tip
+  c.bezierCurveTo(786, 368, 790, 398, 762, 408);
+  // bottom edge
+  c.bezierCurveTo(690, 432, 590, 424, 506, 412);
+  c.bezierCurveTo(430, 404, 348, 402, 292, 384);
+  c.closePath();
+}
+
+// steam behind the loaf
+ctx.save();
+ctx.lineCap = 'round';
+for (const [sx, sy, ex, ey, w, a] of [[396, 136, 372, 70, 12, 0.35], [452, 124, 470, 58, 10, 0.3], [356, 160, 322, 100, 8, 0.22], [640, 300, 660, 250, 7, 0.16]]) {
+  ctx.strokeStyle = `rgba(255,250,240,${a})`;
+  ctx.lineWidth = w;
+  ctx.filter = 'blur(4px)';
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.bezierCurveTo(sx - 22, (sy + ey) / 2, sx + 26, (sy + ey) / 2 + 8, ex, ey);
+  ctx.stroke();
+}
+ctx.restore();
+
+// loaf base
+ctx.save();
+loafPath(ctx);
+ctx.fillStyle = rad(ctx, 392, 214, 20, 470, 300, 380, [[0, '#ffd98c'], [0.2, '#f6b54e'], [0.45, '#dd8a2c'], [0.7, '#b05a19'], [0.9, '#7e3a0d'], [1, '#542508']]);
+ctx.fill();
+ctx.strokeStyle = 'rgba(70,32,8,0.92)'; ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.stroke();
+// clip for crust details
+ctx.save();
+loafPath(ctx); ctx.clip();
+// caramelised, slightly darker crust rim
+ctx.save();
+ctx.strokeStyle = 'rgba(126,58,14,0.5)'; ctx.lineWidth = 30; ctx.filter = 'blur(7px)';
+loafPath(ctx); ctx.stroke();
+ctx.restore();
+
+// deeper caramel shading on the collapsed right half
+ctx.fillStyle = rad(ctx, 690, 384, 20, 690, 360, 190, [[0, 'rgba(96,44,10,0.55)'], [0.6, 'rgba(120,56,14,0.28)'], [1, 'rgba(120,56,14,0)']]);
+ctx.fillRect(520, 260, 300, 190);
+// bottom shadow
+ctx.fillStyle = lin(ctx, 0, 330, 0, 436, [[0, 'rgba(50,20,4,0)'], [1, 'rgba(50,20,4,0.55)']]);
+ctx.fillRect(260, 300, 560, 150);
+// top highlight sheen on the tall dome
+blob(ctx, 382, 196, 104, '255,240,196', 0.42, 0.8);
+blob(ctx, 346, 250, 60, '255,236,190', 0.26, 1.2);
+// cool rim light along the top-left edge
+ctx.strokeStyle = 'rgba(255,240,200,0.5)'; ctx.lineWidth = 8;
+ctx.beginPath(); ctx.moveTo(300, 300); ctx.bezierCurveTo(296, 226, 326, 172, 380, 150); ctx.stroke();
+
+// crust blisters / speckles
+const rl = makeRng(20261219);
+for (let i = 0; i < 240; i++) {
+  const x = 290 + rl() * 480, y = 130 + rl() * 300;
+  const dark = rl() > 0.42;
+  ctx.fillStyle = dark ? `rgba(96,44,10,${0.10 + rl() * 0.22})` : `rgba(255,224,150,${0.10 + rl() * 0.22})`;
+  ell(ctx, x, y, 1 + rl() * 4.5, 1 + rl() * 2.6, rl() * 3);
+  ctx.fill();
+}
+// flour dusting patches on the top surfaces
+for (const [fx, fy, fr, fa] of [[356, 200, 70, 0.4], [420, 158, 64, 0.42], [310, 280, 50, 0.3], [610, 320, 56, 0.4], [680, 344, 58, 0.34], [742, 372, 40, 0.3]]) {
+  blob(ctx, fx, fy, fr, '255,250,238', fa, 0.7);
+}
+const rfd = makeRng(606);
+for (let i = 0; i < 150; i++) {
+  const x = 292 + rfd() * 480, y = 130 + rfd() * 290;
+  ctx.fillStyle = `rgba(255,252,242,${0.18 + rfd() * 0.45})`;
+  ctx.beginPath(); ctx.arc(x, y, 0.6 + rfd() * 1.9, 0, TAU); ctx.fill();
+}
+
+// scoring on the tall dome: a bold opened "ear"
+function score(pts, w) {
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // dark crisp edge
+  ctx.strokeStyle = 'rgba(92,40,10,0.9)'; ctx.lineWidth = w + 7;
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+  ctx.bezierCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1], pts[3][0], pts[3][1]);
+  ctx.stroke();
+  // opened crumb
+  ctx.strokeStyle = lin(ctx, pts[0][0], pts[0][1], pts[3][0], pts[3][1], [[0, '#fff0c4'], [0.5, '#ffe3a0'], [1, '#e9b25c']]);
+  ctx.lineWidth = w;
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+  ctx.bezierCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1], pts[3][0], pts[3][1]);
+  ctx.stroke();
+  // inner shadow line
+  ctx.strokeStyle = 'rgba(140,76,24,0.55)'; ctx.lineWidth = w * 0.22;
+  ctx.beginPath(); ctx.moveTo(pts[0][0] + 2, pts[0][1] + w * 0.26);
+  ctx.bezierCurveTo(pts[1][0], pts[1][1] + w * 0.3, pts[2][0], pts[2][1] + w * 0.3, pts[3][0], pts[3][1] + w * 0.24);
+  ctx.stroke();
+  ctx.restore();
+}
+score([[318, 286], [330, 216], [398, 162], [486, 158]], 24);
+score([[370, 214], [408, 204], [448, 190], [482, 174]], 11);
+// a small sad crack on the collapsed side
+ctx.save();
+ctx.lineCap = 'round';
+ctx.strokeStyle = 'rgba(100,46,12,0.75)'; ctx.lineWidth = 7;
+ctx.beginPath(); ctx.moveTo(600, 330); ctx.quadraticCurveTo(636, 352, 672, 348); ctx.stroke();
+ctx.strokeStyle = 'rgba(255,226,160,0.65)'; ctx.lineWidth = 4;
+ctx.beginPath(); ctx.moveTo(602, 338); ctx.quadraticCurveTo(636, 360, 672, 356); ctx.stroke();
+ctx.strokeStyle = 'rgba(100,46,12,0.6)'; ctx.lineWidth = 6;
+ctx.beginPath(); ctx.moveTo(646, 372); ctx.quadraticCurveTo(682, 386, 716, 380); ctx.stroke();
+ctx.restore();
+ctx.restore(); // end clip
+
+// soft ambient glow around the loaf (steam/oven warmth)
+ctx.save();
+loafPath(ctx);
+ctx.strokeStyle = 'rgba(255,220,150,0.28)'; ctx.lineWidth = 14; ctx.filter = 'blur(10px)'; ctx.stroke();
+ctx.restore();
+ctx.restore();
+
+// ---------- the little "NAILED IT!" flag ----------
+ctx.save();
+ctx.translate(488, 150); ctx.rotate(-0.05);
+// pick
+ctx.strokeStyle = '#5a3414'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-12, 70); ctx.stroke();
+ctx.strokeStyle = '#e0aa62'; ctx.lineWidth = 3.5;
+ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-12, 70); ctx.stroke();
+// flag cloth
+ctx.beginPath();
+ctx.moveTo(2, -46); ctx.lineTo(190, -53); ctx.lineTo(172, -24); ctx.lineTo(190, 5); ctx.lineTo(2, 13); ctx.closePath();
+ctx.fillStyle = lin(ctx, 0, -53, 180, 13, [[0, '#fffaf0'], [0.6, '#ffe9c4'], [1, '#f0c98a']]);
+ctx.fill();
+ctx.strokeStyle = 'rgba(110,52,18,0.9)'; ctx.lineWidth = 4.5; ctx.lineJoin = 'round'; ctx.stroke();
+// red rule + lettering
+ctx.fillStyle = '#b23a26';
+ctx.font = 'italic 900 27px Georgia, "Times New Roman", serif';
+ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+ctx.fillText('NAILED IT!', 91, -20);
+ctx.strokeStyle = 'rgba(178,58,38,0.55)'; ctx.lineWidth = 2.5;
+ctx.beginPath(); ctx.moveTo(16, -41); ctx.lineTo(172, -46); ctx.stroke();
+ctx.restore();
+
+// =====================================================================
+// 6. HANDS gripping the loaf in front
+// =====================================================================
+function hand(x, y, rot, s) {
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s);
+  // palm
+  ell(ctx, 0, 0, 34, 30, 0);
+  ctx.fillStyle = rad(ctx, -10, -12, 2, 0, 0, 40, [[0, '#fff8e8'], [0.5, '#f0d9ae'], [1, '#b98a4e']]);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(70,38,12,0.92)'; ctx.lineWidth = 5; ctx.stroke();
+  // fingers curling over the crust
+  for (const [fx, fy, frx, fry, fa] of [[-20, -20, 11, 19, -0.35], [-2, -27, 11, 20, -0.08], [17, -22, 11, 19, 0.22]]) {
+    ell(ctx, fx, fy, frx, fry, fa);
+    ctx.fillStyle = rad(ctx, fx - 4, fy - 6, 1, fx, fy, 22, [[0, '#fffaf0'], [0.55, '#f3ddb2'], [1, '#c1935a']]);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(70,38,12,0.9)'; ctx.lineWidth = 4.5; ctx.stroke();
+  }
+  // wrist cuff (brass)
+  rr(ctx, -26, 20, 52, 20, 9);
+  ctx.fillStyle = lin(ctx, 0, 20, 0, 40, [[0, '#ffe9a6'], [0.5, '#d9a441'], [1, '#8a5a17']]);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(70,42,8,0.85)'; ctx.lineWidth = 3.5; ctx.stroke();
+  ctx.restore();
+}
+hand(300, 384, -0.42, 1.0);
+hand(728, 396, 0.34, 1.0);
+
+// =====================================================================
+// 7. FLOUR DUST, SPARKLES, LIGHT AND ATMOSPHERE
+// =====================================================================
+// flour puffs on the counter around the robot
+blob(ctx, 318, 896, 70, '255,250,238', 0.45, 0.4);
+blob(ctx, 612, 900, 86, '255,250,238', 0.42, 0.4);
+blob(ctx, 560, 890, 44, '255,250,238', 0.35, 0.45);
+
+// dusting on the robot's arms and shoulders
+ctx.save();
+for (const [dx, dy, dr, da] of [[330, 700, 20, 0.55], [298, 650, 14, 0.45], [252, 520, 12, 0.4], [650, 700, 20, 0.55], [704, 600, 14, 0.45], [728, 480, 11, 0.4], [424, 706, 17, 0.42], [516, 706, 17, 0.42]]) blob(ctx, dx, dy, dr, '255,255,255', da, 0.8);
+ctx.restore();
+
+// floating flour motes catching the light
+const rm = makeRng(1212);
+for (let i = 0; i < 110; i++) {
+  const x = rm() * W, y = 60 + rm() * 840;
+  const r = 0.8 + rm() * 3.2;
+  const a = 0.12 + rm() * 0.55;
+  ctx.fillStyle = `rgba(255,244,220,${a})`;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+}
+// a few larger soft bokeh motes
+for (const [bx, by, br, ba] of [[120, 520, 16, 0.16], [640, 110, 12, 0.2], [820, 260, 20, 0.14], [240, 380, 10, 0.18], [920, 640, 14, 0.12]]) blob(ctx, bx, by, br, '255,230,180', ba);
+
+// proud little sparkles around the loaf
+star4(ctx, 708, 138, 16, 'rgba(255,244,200,0.95)', 0.25);
+star4(ctx, 742, 190, 10, 'rgba(255,236,170,0.9)', 0.15);
+star4(ctx, 286, 132, 11, 'rgba(255,244,200,0.85)', -0.2);
+star4(ctx, 772, 322, 9, 'rgba(255,240,190,0.8)', 0.3);
+
+// warm light shafts from the window
+ctx.save();
+ctx.globalCompositeOperation = 'screen';
+for (const [x1, x2, w2, a] of [[120, 420, 150, 0.12], [190, 620, 190, 0.09], [60, 300, 90, 0.1]]) {
+  const g = ctx.createLinearGradient(x1, 90, x2, 900);
+  g.addColorStop(0, `rgba(255,214,150,${a})`);
+  g.addColorStop(0.6, `rgba(255,196,120,${a * 0.5})`);
+  g.addColorStop(1, 'rgba(255,196,120,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(x1, 80); ctx.lineTo(x1 + 120, 80); ctx.lineTo(x2 + w2, 940); ctx.lineTo(x2 - w2 * 0.4, 940); ctx.closePath();
+  ctx.filter = 'blur(18px)';
+  ctx.fill();
+}
+ctx.restore();
+
+// gentle bloom from the oven on the right
+ctx.save();
+ctx.globalCompositeOperation = 'screen';
+blob(ctx, 880, 540, 300, '255,150,70', 0.16);
+ctx.restore();
+
+// vignette
+ctx.save();
+ctx.fillStyle = rad(ctx, 500, 500, 380, 500, 520, 760, [[0, 'rgba(8,6,12,0)'], [0.7, 'rgba(8,6,12,0.22)'], [1, 'rgba(8,6,12,0.62)']]);
+ctx.fillRect(0, 0, W, H);
+ctx.restore();
+
+// subtle film grain
+ctx.save();
+const gc = document.createElement('canvas'); gc.width = 256; gc.height = 256;
+const gctx = gc.getContext('2d');
+const gd = gctx.createImageData(256, 256);
+const gr = makeRng(90210);
+for (let i = 0; i < gd.data.length; i += 4) {
+  const v = 118 + Math.floor(gr() * 30);
+  gd.data[i] = v; gd.data[i + 1] = v; gd.data[i + 2] = v; gd.data[i + 3] = 255;
+}
+gctx.putImageData(gd, 0, 0);
+const pat = ctx.createPattern(gc, 'repeat');
+ctx.globalCompositeOperation = 'overlay';
+ctx.globalAlpha = 0.16;
+ctx.fillStyle = pat;
+ctx.fillRect(0, 0, W, H);
+ctx.restore();
+
+// signal to the renderer that the picture is complete
+document.title = 'Nailed It! — rendered';
+window.__ART_READY = true;
+</script>
+</body>
+</html>
